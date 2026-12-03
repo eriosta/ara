@@ -32,10 +32,6 @@ interface SidebarProps {
 const MIN_WIDTH = 200
 const MAX_WIDTH = 400
 
-// Temporarily hidden until upload history storage is fixed in Supabase.
-// Flip to true to bring the Manage data button back.
-const SHOW_MANAGE_DATA = false
-
 export default function Sidebar({ isOpen, onClose, width, onWidthChange }: SidebarProps) {
   const [dragging, setDragging] = useState(false)
 
@@ -325,7 +321,7 @@ export default function Sidebar({ isOpen, onClose, width, onWidthChange }: Sideb
             </button>
 
             {/* Manage data — uploads, re-classify, and clear all live in the modal */}
-            {SHOW_MANAGE_DATA && records.length > 0 && (
+            {records.length > 0 && (
               <button
                 onClick={() => setShowDataModal(true)}
                 className="w-full flex items-center gap-3 p-3 rounded-xl transition-colors interactive-item"
