@@ -10,18 +10,18 @@
 // time, exam description and wRVU.
 
 import { format } from 'date-fns'
-import { RVURecord } from './dataProcessing'
+import { RVURecord, modalityFromDesc } from './dataProcessing'
 
 // Procedure wording in exam descriptions. Broad on purpose: a type the resident
 // does not log can be hidden on the page, but a missed type cannot be added.
 const PROCEDURE_TEXT =
   /LUMBAR\s+PUNCTURE|MYELOGRAM|CISTERNOGRAM|ARTHROGRAM|BIOPSY|\bBX\b|\bFNA\b|ASPIRAT|DRAINAGE|\bDRAIN\b|PARACENTESIS|THORACENTESIS|LOCALIZATION|INJECTION/i
 
-// Pharmaceutical "injections" in nuclear medicine are not resident procedures.
-const NOT_PROCEDURE = /THYROGEN|PLUVICTO/i
-
 // Modalities the classifier already assigns to procedures.
 const PROCEDURE_MODALITIES = new Set(['US Procedure', 'Mammography Procedure', 'Invasive'])
+
+// Radiotracer "injections" (MUGA, Thyrogen, Pluvicto, …) are not resident procedures.
+const isNuclear = (modality: string) => modality === 'Nuclear Medicine' || modality.includes('PET')
 
 // Add-on lines billed alongside a procedure on the same case (e.g. "LUMBAR
 // PUNCTURE SEDATION" next to "LUMBAR PUNCTURE"). Hidden by default so the case
@@ -29,9 +29,10 @@ const PROCEDURE_MODALITIES = new Set(['US Procedure', 'Mammography Procedure', '
 const ADD_ON_TEXT = /SEDATION/i
 
 export function isLoggableProcedure(rec: RVURecord): boolean {
-  const t = rec.examDescription
-  if (NOT_PROCEDURE.test(t)) return false
-  return PROCEDURE_TEXT.test(t) || PROCEDURE_MODALITIES.has(rec.modality)
+  // Classify live: the stored modality is from upload time and may predate rule fixes.
+  const modality = modalityFromDesc(rec.examDescription)
+  if (isNuclear(modality)) return false
+  return PROCEDURE_TEXT.test(rec.examDescription) || PROCEDURE_MODALITIES.has(modality)
 }
 
 export function isHiddenByDefault(examDescription: string): boolean {

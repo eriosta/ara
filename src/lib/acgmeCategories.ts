@@ -71,8 +71,9 @@ export const ACGME_CATEGORIES: AcgmeCategory[] = [
     id: 'chest-xray',
     name: 'Chest x-ray',
     defaultMinimum: 1900,
-    description: 'Plain radiographs of the chest (CXR) — excludes CT/US/MR of the chest.',
-    match: a => a.modality === 'Radiography' && a.regions.includes('Chest'),
+    description: 'Plain radiographs of the chest (CXR) — excludes CT/US/MR of the chest and pediatric foreign-body films.',
+    // A foreign-body film (nose to rectum) is labeled Chest + Abdomen but is not a chest radiograph.
+    match: a => a.modality === 'Radiography' && a.regions.includes('Chest') && !/FOREIGN\s+BODY/.test(a.raw),
   },
   {
     id: 'cta-mra',

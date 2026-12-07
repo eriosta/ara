@@ -105,9 +105,9 @@ export const MODALITY_RULES: ClassificationRule[] = [
   },
   {
     priority: 12,
-    pattern: /(RENAL\s+SCAN|MAG3|LASIX\s+RENAL|LUNG\s+VENT|PERF\s+SCAN|VQ\s+SCAN|V\/Q|GALLIUM|TAGGED\s+RBC|BLEEDING\s+SCAN|MECKEL|OCTREOTIDE|MIBG)/i,
+    pattern: /(RENAL\s+SCAN|MAG3|LASIX\s+RENAL|LUNG\s+VENT|PERF\s+SCAN|VQ\s+SCAN|V\/Q|GALLIUM|TAGGED\s+RBC|BLEEDING\s+SCAN|MECKEL|OCTREOTIDE|MIBG|MUGA|BLOOD\s+POOL)/i,
     result: 'Nuclear Medicine',
-    description: 'Other specific NM terms'
+    description: 'Other specific NM terms (incl. MUGA / cardiac blood pool)'
   },
 
   // ========== PET/CT ==========
@@ -155,9 +155,9 @@ export const MODALITY_RULES: ClassificationRule[] = [
   },
   {
     priority: 32,
-    pattern: /(MRI|MR\s|\bMR\b)/i,
+    pattern: /(MRI|MR\s|\bMR\b|\bMRCP\b)/i,
     result: 'MRI',
-    description: 'MRI / MR'
+    description: 'MRI / MR (incl. MRCP without an "MR" prefix)'
   },
 
   // ========== FLUOROSCOPY (Before CT/US) ==========
@@ -255,7 +255,8 @@ export const MODALITY_RULES: ClassificationRule[] = [
   },
   {
     priority: 63,
-    pattern: /(US\s|ULTRASOUND|SONOGRAM|SONO\s)/i,
+    // Whole-word \bUS\b so "XR HumerUS 2V" / "XR CalcaneUS" stay radiographs.
+    pattern: /(\bUS\b|ULTRASOUND|SONOGRAM|SONO\s)/i,
     result: 'US',
     description: 'General ultrasound'
   },
@@ -339,6 +340,14 @@ export const MODALITY_RULES: ClassificationRule[] = [
     conditions: {
       mustNotInclude: ['CT', 'MRI', 'US']
     }
+  },
+  {
+    priority: 95,
+    // Pediatric/plain-film exams named without an "XR" prefix. CT/MR/US versions
+    // (e.g. "CT Soft Tissue Neck") are caught by the earlier modality rules.
+    pattern: /(SOFT\s+TISSUE\s+NECK|ADENOID|NASAL\s+BONES|\bSKELETAL\s+SURVEY)/i,
+    result: 'Radiography',
+    description: 'Unprefixed plain films (soft tissue neck/adenoids, nasal bones, skeletal survey)'
   },
 
   // ========== INVASIVE PROCEDURES ==========
@@ -427,9 +436,15 @@ export const BODY_PART_RULES: ClassificationRule[] = [
   },
   {
     priority: 8,
-    pattern: /(HEPATOBILIARY|HIDA|LIVER)/i,
+    pattern: /(HEPATOBILIARY|HIDA|LIVER|MAA\s+MAPPING|\bY-?90\b)/i,
     result: 'Liver',
-    description: 'Hepatobiliary/HIDA'
+    description: 'Hepatobiliary/HIDA; MAA mapping for Y-90 treatment planning'
+  },
+  {
+    priority: 8.5,
+    pattern: /(GI\s+BLEED|BLEEDING\s+SCAN|TAGGED\s+RBC|MECKEL)/i,
+    result: 'Abdomen',
+    description: 'GI bleed (tagged RBC) and Meckel scans'
   },
   {
     priority: 9,
@@ -481,7 +496,7 @@ export const BODY_PART_RULES: ClassificationRule[] = [
   },
   {
     priority: 20,
-    pattern: /(HEAD|NECK|BRAIN|SKULL|ORBITS|FACIAL|SINUS|TEMPORAL|PITUITARY|CRANIAL|SKULL\s+BASE|THYROID|PARATHYROID|DATSCAN|MAXILLOFACIAL)/i,
+    pattern: /(HEAD|NECK|BRAIN|SKULL|ORBITS|FACIAL|SINUS|TEMPORAL|PITUITARY|CRANIAL|SKULL\s+BASE|THYROID|PARATHYROID|DATSCAN|MAXILLOFACIAL|NASAL)/i,
     result: 'Head/Neck',
     description: 'Head/Neck anatomy (excludes SKULL BASE - MID THIGH which is whole body)',
     conditions: {
@@ -501,16 +516,28 @@ export const BODY_PART_RULES: ClassificationRule[] = [
     description: 'Abdomen (incl. paracentesis, "ABD" abbreviation)'
   },
   {
+    priority: 22.1,
+    pattern: /ENTEROGRAPH|ENTEROCLYSIS/i,
+    result: 'Abdomen, Pelvis',
+    description: 'CT/MR enterography (small bowel through the pelvis)'
+  },
+  {
+    priority: 22.2,
+    pattern: /(\bMRCP\b|CHOLANGIOPANCREAT|RETROPERITON|SMALL\s+BOWEL)/i,
+    result: 'Abdomen',
+    description: 'MRCP, retroperitoneal US, small bowel series'
+  },
+  {
     priority: 23,
-    pattern: /(PELVIS|PELVIC|TRANSVAGINAL|TRANSVESICAL|BLADDER|\bPEL\b)/i,
+    pattern: /(PELVIS|PELVIC|TRANSVAGINAL|TRANSVESICAL|BLADDER|\bPEL\b|CYSTOGRAM|CYSTOURETHRO|\bVCUG\b|PREGNANCY)/i,
     result: 'Pelvis',
-    description: 'Pelvis (incl. transvaginal, bladder, "PEL" abbreviation)'
+    description: 'Pelvis (incl. transvaginal, bladder, cystogram/VCUG, early pregnancy, "PEL" abbreviation)'
   },
   {
     priority: 24,
-    pattern: /(SPINE|LUMBOSACRAL|L\s+SPINE|T\s+SPINE|C\s+SPINE|CERVICAL|THORACIC|LUMBAR|SACRUM|COCCYX|MYELOGRAM)/i,
+    pattern: /(SPINE|\bSPINAL\b|LUMBOSACRAL|L\s+SPINE|T\s+SPINE|C\s+SPINE|CERVICAL|THORACIC|LUMBAR|SACRUM|COCCYX|MYELOGRAM)/i,
     result: 'Spine',
-    description: 'Spine anatomy (incl. myelogram)'
+    description: 'Spine anatomy (incl. spinal canal, myelogram)'
   },
   {
     priority: 25,
@@ -520,7 +547,7 @@ export const BODY_PART_RULES: ClassificationRule[] = [
   },
   {
     priority: 26,
-    pattern: /(HIP|KNEE|ANKLE|FOOT|TOE|FEMUR|TIBIA|FIBULA|THIGH|LEG)/i,
+    pattern: /(HIP|KNEE|ANKLE|FOOT|TOE|FEMUR|TIBIA|FIBULA|THIGH|LEG|HEEL|CALCANE)/i,
     result: 'Lower Extremity',
     description: 'Lower extremity anatomy'
   },
@@ -550,6 +577,32 @@ export const BODY_PART_RULES: ClassificationRule[] = [
     conditions: {
       mustNotInclude: ['LYMPHOSCINTIGRAPH']
     }
+  },
+  {
+    priority: 30.1,
+    pattern: /(MIBG|TUMOR\s+LOC|\bSKELETAL\s+(SURVEY|COMPLETE))/i,
+    result: 'Whole Body',
+    description: 'MIBG tumor localization and skeletal surveys (cardiac MIBG is caught earlier as Cardiac)'
+  },
+  {
+    // After the vascular rule so extremity venous/arterial duplex stays Vascular.
+    priority: 30.2,
+    pattern: /(\bUPPER\s+EXT|\bEXTREMITY\b.*\bUPPER\b|\bUE\b)/i,
+    result: 'Upper Extremity',
+    description: 'Upper extremity written out ("Upper Extremity", "Extremity NV Upper", "UE")'
+  },
+  {
+    priority: 30.3,
+    pattern: /(\bLOWER\s+EXT|\bEXTREMITY\b.*\bLOWER\b|\bLE\b)/i,
+    result: 'Lower Extremity',
+    description: 'Lower extremity written out ("Lower Extremity", "Extremity NV Lower", "LE")'
+  },
+  {
+    // After every anatomic rule so e.g. "XR Orbits for Foreign Body" stays Head/Neck.
+    priority: 31,
+    pattern: /FOREIGN\s+BODY/i,
+    result: 'Chest, Abdomen',
+    description: 'Pediatric foreign body film (nose to rectum)'
   },
 
   // ========== SPECIAL CASES ==========

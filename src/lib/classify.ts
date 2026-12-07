@@ -89,7 +89,7 @@ function detectRegions(t: string, focus: string[]): BodyRegion[] {
   if (/ABDOMEN|\bABD\b/.test(t)) regions.add('Abdomen')
   if (/PELVI|\bPEL\b/.test(t)) regions.add('Pelvis')
   if (/BRAIN|\bHEAD\b|\bNECK\b|SKULL|SINUS|ORBIT|FACIAL/.test(t)) regions.add('Head/Neck')
-  if (/SPINE|LUMBAR|CERVICAL|THORACIC|MYELOGRAM|SACR/.test(t)) regions.add('Spine')
+  if (/SPINE|\bSPINAL\b|LUMBAR|CERVICAL|THORACIC|MYELOGRAM|SACR/.test(t)) regions.add('Spine')
   if (/BREAST|MAMMO/.test(t)) regions.add('Breast')
   // Fall back to the coarse region of the fine focus labels.
   if (regions.size === 0) {
