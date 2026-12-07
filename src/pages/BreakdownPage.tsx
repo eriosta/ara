@@ -6,6 +6,7 @@ import ProductTour, { BREAKDOWN_STEPS } from '@/components/ProductTour'
 import { ChevronRight, ChevronDown, Search, X, Filter, AlertTriangle, Menu, User, HelpCircle, LogOut, Copy } from 'lucide-react'
 import { format } from 'date-fns'
 import toast from 'react-hot-toast'
+import { buildCaseIds, recordKey } from '@/lib/caseId'
 
 const BREAKDOWN_TOUR_KEY = 'myrvu-breakdown-tour-completed'
 
@@ -89,6 +90,26 @@ interface ModalityData {
   totalRvu: number
   byBodyPart: Record<string, BodyPartData>
   studies: StudyRecord[]
+}
+
+// Copies text, falling back to execCommand for browsers/contexts without the
+// async clipboard API. Returns whether the copy succeeded.
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    let ok = false
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    document.body.removeChild(ta)
+    return ok
+  }
 }
 
 export default function BreakdownPage() {
@@ -354,24 +375,21 @@ export default function BreakdownPage() {
       },
     })
 
-    try {
-      await navigator.clipboard.writeText(report)
+    if (await copyToClipboard(report)) {
       toast.success('Data quality report copied — paste it into an email to your administrator')
-    } catch {
-      // Fallback for browsers/contexts without the async clipboard API
-      const ta = document.createElement('textarea')
-      ta.value = report
-      ta.style.position = 'fixed'
-      ta.style.opacity = '0'
-      document.body.appendChild(ta)
-      ta.select()
-      let ok = false
-      try { ok = document.execCommand('copy') } catch { ok = false }
-      document.body.removeChild(ta)
-      if (ok) toast.success('Data quality report copied to clipboard')
-      else toast.error('Could not copy automatically. Please try again.')
+    } else {
+      toast.error('Could not copy automatically. Please try again.')
     }
   }, [profile, activeRecords.length, dataQualityIssues])
+
+  // Copy a single value for pasting into the ACGME Case Log (a date or a case ID)
+  const handleCopyValue = useCallback(async (text: string) => {
+    if (await copyToClipboard(text)) toast.success(`Copied ${text}`, { id: 'copy-value', duration: 1200 })
+    else toast.error('Could not copy automatically. Please try again.', { id: 'copy-value' })
+  }, [])
+
+  // Case IDs (LP1, LP2, …) numbered over all records so filtering never renumbers them
+  const caseIds = useMemo(() => buildCaseIds(records), [records])
 
   // Get color for modality
   const getModalityColor = (modality: string, selected: boolean = false) => {
@@ -906,15 +924,33 @@ export default function BreakdownPage() {
                                     {bpData.studies
                                       .sort((a, b) => b.dictationDatetime.getTime() - a.dictationDatetime.getTime())
                                       .slice(0, 50)
-                                      .map((study, i) => (
+                                      .map((study, i) => {
+                                        const caseId = caseIds.get(recordKey(study))
+                                        return (
                                         <div
                                           key={i}
                                           className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-slate-800/30 hover:bg-slate-800/50 transition-colors text-sm"
                                         >
                                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                                            <span className="text-slate-500 text-xs font-mono whitespace-nowrap">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleCopyValue(format(study.dictationDatetime, 'M/d/yyyy'))}
+                                              className="group flex items-center gap-1 text-slate-500 hover:text-emerald-400 text-xs font-mono whitespace-nowrap transition-colors"
+                                              title={`Copy ${format(study.dictationDatetime, 'M/d/yyyy')}`}
+                                            >
                                               {format(study.dictationDatetime, 'MM/dd/yy')}
-                                            </span>
+                                              <Copy className="w-3 h-3 text-slate-600 group-hover:text-emerald-400 transition-colors" />
+                                            </button>
+                                            {caseId && (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleCopyValue(caseId)}
+                                                className="px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-300 hover:text-emerald-400 text-[11px] font-mono whitespace-nowrap transition-colors"
+                                                title={`Copy case ID ${caseId}`}
+                                              >
+                                                {caseId}
+                                              </button>
+                                            )}
                                             <span className="text-white truncate">
                                               {study.examDescription}
                                             </span>
@@ -923,7 +959,8 @@ export default function BreakdownPage() {
                                             {study.wrvuEstimate.toFixed(2)}
                                           </span>
                                         </div>
-                                      ))}
+                                        )
+                                      })}
                                     {bpData.count > 50 && (
                                       <div className="text-center text-slate-500 text-xs py-2">
                                         Showing 50 of {bpData.count} studies

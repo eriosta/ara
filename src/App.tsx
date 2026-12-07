@@ -5,7 +5,6 @@ import AuthPage from '@/pages/AuthPage'
 import Dashboard from '@/pages/Dashboard'
 import BreakdownPage from '@/pages/BreakdownPage'
 import AcgmePage from '@/pages/AcgmePage'
-import CaseLogPage from '@/pages/CaseLogPage'
 import ReferencePage from '@/pages/ReferencePage'
 import LoadingScreen from '@/components/LoadingScreen'
 import toast from 'react-hot-toast'
@@ -151,16 +150,6 @@ export default function App() {
             <ProtectedRoute>
               <div className="animate-fade-in">
                 <AcgmePage />
-              </div>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/caselog"
-          element={
-            <ProtectedRoute>
-              <div className="animate-fade-in">
-                <CaseLogPage />
               </div>
             </ProtectedRoute>
           }
