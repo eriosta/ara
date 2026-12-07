@@ -6,7 +6,7 @@ import {
 import InfoTooltip from './InfoTooltip'
 
 export default function MetricsOverview() {
-  const { metrics, goalRvuPerDay } = useDataStore()
+  const { metrics, goalRvuPerDay, maWindow } = useDataStore()
 
   if (!metrics) return null
 
@@ -42,7 +42,7 @@ export default function MetricsOverview() {
       value: metrics.avgCasesDay.toFixed(1),
       subtitle: 'Average volume',
       icon: Calendar,
-      secondary: `7-day avg: ${metrics.ma7.toFixed(1)} RVUs`,
+      secondary: `${maWindow}-workday avg: ${metrics.movingAvg.toFixed(1)} RVUs`,
       tooltip: 'Volume of studies read daily. Combined with RVUs/Case, shows whether productivity is volume-driven or complexity-driven.',
     },
     {

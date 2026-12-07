@@ -31,16 +31,22 @@ export interface ProcessedMetrics {
   targetHitRate: number
   bestDayDate: string
   bestDayRvu: number
-  ma7: number
+  /** Moving average of RVUs over the last `maWindow` days worked, as of the latest day. */
+  movingAvg: number
   peakHour: number
   peakDow: string
   annualProjection: number
 }
 
+/** Moving-average window choices, in days worked: ≈ 1 week, 2 weeks, one 4-week rotation. */
+export const MA_WINDOWS = [5, 10, 20] as const
+export type MaWindow = (typeof MA_WINDOWS)[number]
+
 export interface DailyData {
   date: string
   rvu: number
-  ma7: number
+  /** Average RVUs over this day and the preceding days worked (up to the window). */
+  movingAvg: number
   meetsTarget: boolean
 }
 

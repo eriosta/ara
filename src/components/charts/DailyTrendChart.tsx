@@ -6,9 +6,16 @@ import {
 import { TrendingUp, Calendar } from 'lucide-react'
 import InfoTooltip from '../InfoTooltip'
 import { format } from 'date-fns'
+import { MA_WINDOWS } from '@/lib/dataProcessing'
+
+const WINDOW_HINTS: Record<number, string> = {
+  5: '≈ 1 week',
+  10: '≈ 2 weeks',
+  20: '≈ one 4-week rotation',
+}
 
 export default function DailyTrendChart() {
-  const { dailyData, goalRvuPerDay, metrics } = useDataStore()
+  const { dailyData, goalRvuPerDay, metrics, maWindow, setMaWindow } = useDataStore()
 
   if (dailyData.length === 0) return null
 
@@ -26,7 +33,7 @@ export default function DailyTrendChart() {
         animationDelay: '0.1s' 
       }}
     >
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 mb-5">
         <div className="flex items-center gap-3">
           <div 
             className="w-9 h-9 rounded-lg flex items-center justify-center"
@@ -37,21 +44,49 @@ export default function DailyTrendChart() {
           <div>
             <h3 className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
               Daily Performance
-              <InfoTooltip text="Track daily output against your goal. The 7-day moving average smooths variation — look for sustained trends above or below target." />
+              <InfoTooltip text="Track daily output against your goal. The dashed line averages your most recent days worked (days off are skipped). Pick 5 for how this week is going, 10 for a steady trend, or 20 to compare rotations." />
             </h3>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
               Target: {goalRvuPerDay} RVUs/day
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-4 text-xs">
+        <div className="flex items-center gap-4 text-xs flex-wrap justify-end">
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: 'var(--accent-primary)' }} />
             <span style={{ color: 'var(--text-muted)' }}>Daily</span>
           </div>
+          {/* Moving-average legend doubles as the window picker */}
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-0.5" style={{ backgroundColor: '#f59e0b' }} />
-            <span style={{ color: 'var(--text-muted)' }}>7-Day MA</span>
+            <span style={{ color: 'var(--text-muted)' }}>Avg of last</span>
+            <div
+              className="flex items-center rounded-md p-0.5"
+              style={{ border: '1px solid var(--border-color)' }}
+              role="radiogroup"
+              aria-label="Moving average window, in days worked"
+            >
+              {MA_WINDOWS.map(w => {
+                const active = w === maWindow
+                return (
+                  <button
+                    key={w}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setMaWindow(w)}
+                    title={`Last ${w} days worked (${WINDOW_HINTS[w]})`}
+                    className="px-1.5 py-0.5 rounded font-mono transition-colors"
+                    style={active
+                      ? { backgroundColor: 'rgba(245,158,11,0.15)', color: '#f59e0b' }
+                      : { color: 'var(--text-muted)' }}
+                  >
+                    {w}
+                  </button>
+                )
+              })}
+            </div>
+            <span style={{ color: 'var(--text-muted)' }}>workdays</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-0.5" style={{ backgroundColor: '#ef4444', opacity: 0.7 }} />
@@ -94,7 +129,7 @@ export default function DailyTrendChart() {
               itemStyle={{ color: 'var(--text-secondary)', fontSize: '12px' }}
               formatter={(value: number, name: string) => [
                 value.toFixed(1),
-                name === 'rvu' ? 'Daily RVUs' : '7-Day Average'
+                name === 'rvu' ? 'Daily RVUs' : `${maWindow}-workday avg`
               ]}
             />
             <ReferenceLine 
@@ -120,7 +155,7 @@ export default function DailyTrendChart() {
             />
             <Line 
               type="monotone" 
-              dataKey="ma7" 
+              dataKey="movingAvg"
               stroke="#f59e0b" 
               strokeWidth={1.5}
               strokeDasharray="4 4"

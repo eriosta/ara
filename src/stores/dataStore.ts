@@ -1,8 +1,20 @@
 
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
-import { processRawData, modalityFromDesc, examFromDesc, bodyPartsFromDesc, RVURecord, ProcessedMetrics, DailyData, HourlyData, CaseMixData } from '@/lib/dataProcessing'
+import { processRawData, modalityFromDesc, examFromDesc, bodyPartsFromDesc, RVURecord, ProcessedMetrics, DailyData, HourlyData, CaseMixData, MA_WINDOWS, MaWindow } from '@/lib/dataProcessing'
 import { DEV_MODE, generateMockRecords } from '@/lib/mockData'
+
+const MA_WINDOW_KEY = 'myrvu-ma-window'
+const DEFAULT_MA_WINDOW: MaWindow = 10
+
+function loadMaWindow(): MaWindow {
+  try {
+    const saved = Number(localStorage.getItem(MA_WINDOW_KEY))
+    return (MA_WINDOWS as readonly number[]).includes(saved) ? (saved as MaWindow) : DEFAULT_MA_WINDOW
+  } catch {
+    return DEFAULT_MA_WINDOW
+  }
+}
 
 // Supabase returns max 1000 rows per query by default.
 // This helper paginates through all rows to fetch the complete dataset.
@@ -64,12 +76,15 @@ interface DataState {
   heatmapData: { dow: string; hour: number; rvu: number }[]
   loading: boolean
   goalRvuPerDay: number
+  /** Days worked in the moving average (chart line + summary card). */
+  maWindow: MaWindow
   suggestedGoals: SuggestedGoals | null
   filters: DateTimeFilters
   availableModalities: string[]
   availableBodyParts: string[]
   falseDuplicates: FalseDuplicate[]
   setGoalRvuPerDay: (goal: number) => void
+  setMaWindow: (size: MaWindow) => void
   setFilters: (filters: Partial<DateTimeFilters>) => void
   clearFilters: () => void
   setFalseDuplicates: (duplicates: FalseDuplicate[]) => void
@@ -128,6 +143,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   heatmapData: [],
   loading: false,
   goalRvuPerDay: 15,
+  maWindow: loadMaWindow(),
   suggestedGoals: null,
   filters: defaultFilters,
   availableModalities: [],
@@ -136,6 +152,12 @@ export const useDataStore = create<DataState>((set, get) => ({
 
   setGoalRvuPerDay: (goal: number) => {
     set({ goalRvuPerDay: goal })
+    get().processData()
+  },
+
+  setMaWindow: (size: MaWindow) => {
+    try { localStorage.setItem(MA_WINDOW_KEY, String(size)) } catch { /* private mode */ }
+    set({ maWindow: size })
     get().processData()
   },
 
@@ -687,13 +709,15 @@ export const useDataStore = create<DataState>((set, get) => ({
     const sortedDates = Array.from(dailyMap.entries())
       .sort((a, b) => new Date(a[0]).getTime() - new Date(b[0]).getTime())
 
+    // Moving average over days worked (days off have no entry, so they don't drag it down)
+    const { maWindow } = get()
     const dailyData: DailyData[] = sortedDates.map(([date, rvu], i) => {
-      const last7 = sortedDates.slice(Math.max(0, i - 6), i + 1)
-      const ma7 = last7.reduce((sum, [, r]) => sum + r, 0) / last7.length
+      const recent = sortedDates.slice(Math.max(0, i - maWindow + 1), i + 1)
+      const movingAvg = recent.reduce((sum, [, r]) => sum + r, 0) / recent.length
       return {
         date,
         rvu,
-        ma7,
+        movingAvg,
         meetsTarget: rvu >= goalRvuPerDay,
       }
     })
@@ -794,7 +818,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       targetHitRate,
       bestDayDate: bestDay?.date || '',
       bestDayRvu: bestDay?.rvu || 0,
-      ma7: dailyData[dailyData.length - 1]?.ma7 || 0,
+      movingAvg: dailyData[dailyData.length - 1]?.movingAvg || 0,
       peakHour,
       peakDow: peakDowName,
       annualProjection: avgRvuDay * 250,
