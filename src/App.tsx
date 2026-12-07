@@ -6,6 +6,7 @@ import Dashboard from '@/pages/Dashboard'
 import BreakdownPage from '@/pages/BreakdownPage'
 import AcgmePage from '@/pages/AcgmePage'
 import ReferencePage from '@/pages/ReferencePage'
+import SettingsPage from '@/pages/SettingsPage'
 import LoadingScreen from '@/components/LoadingScreen'
 import toast from 'react-hot-toast'
 
@@ -160,6 +161,16 @@ export default function App() {
             <ProtectedRoute>
               <div className="animate-fade-in">
                 <ReferencePage />
+              </div>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <ProtectedRoute>
+              <div className="animate-fade-in">
+                <SettingsPage />
               </div>
             </ProtectedRoute>
           }

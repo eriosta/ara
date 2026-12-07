@@ -3,7 +3,8 @@ import { useAuthStore } from '@/stores/authStore'
 import { useDataStore } from '@/stores/dataStore'
 import { Target, Filter, Calendar, Clock, ChevronDown, X, User, HelpCircle, LogOut } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { ShiftFilter } from '@/lib/dataProcessing'
+import { Link } from 'react-router-dom'
+import { ShiftFilter, describeCallHours } from '@/lib/dataProcessing'
 
 const SHIFT_OPTIONS: [ShiftFilter, string][] = [['all', 'All'], ['regular', 'Regular'], ['call', 'Call']]
 
@@ -18,7 +19,7 @@ export default function DashboardToolbar({ onStartTour }: DashboardToolbarProps)
     filters, setFilters, clearFilters,
     availableModalities, availableBodyParts,
     filteredRecords, records,
-    dashboardMetric, setDashboardMetric,
+    dashboardMetric, setDashboardMetric, callHours,
   } = useDataStore()
 
   const [goalOpen, setGoalOpen] = useState(false)
@@ -351,7 +352,8 @@ export default function DashboardToolbar({ onStartTour }: DashboardToolbarProps)
                 })}
               </div>
               <p className="text-[10px] mt-1" style={{ color: 'var(--text-muted)' }}>
-                Call: weekends 7am–4pm, weekdays 4pm–11pm
+                Call: {describeCallHours(callHours)} ·{' '}
+                <Link to="/settings" className="underline hover:text-emerald-400">Edit</Link>
               </p>
             </div>
 

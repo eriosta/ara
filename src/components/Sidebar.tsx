@@ -7,7 +7,7 @@ import {
   X, Upload,
   Trash2, ChevronDown,
   FileSpreadsheet, Calendar, Database, RefreshCw,
-  LayoutDashboard, Table2, Target, BookOpen
+  LayoutDashboard, Table2, Target, BookOpen, Settings
 } from 'lucide-react'
 import FileUpload from './FileUpload'
 import Logo from './Logo'
@@ -280,6 +280,18 @@ export default function Sidebar({ isOpen, onClose, width, onWidthChange }: Sideb
               >
                 <BookOpen className="w-4 h-4" />
                 <span>Reference</span>
+              </Link>
+              <Link
+                to="/settings"
+                onClick={onClose}
+                className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+                  location.pathname === '/settings'
+                    ? 'bg-emerald-500/10 text-emerald-400'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+                }`}
+              >
+                <Settings className="w-4 h-4" />
+                <span>Settings</span>
               </Link>
             </nav>
           </div>

@@ -1,7 +1,7 @@
 
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
-import { processRawData, modalityFromDesc, examFromDesc, bodyPartsFromDesc, RVURecord, ProcessedMetrics, DailyData, HourlyData, CaseMixData, MA_PERIODS, MaDays, DashboardMetric, ShiftFilter, isCallShift } from '@/lib/dataProcessing'
+import { processRawData, modalityFromDesc, examFromDesc, bodyPartsFromDesc, RVURecord, ProcessedMetrics, DailyData, HourlyData, CaseMixData, MA_PERIODS, MaDays, DashboardMetric, ShiftFilter, isCallShift, CallHours, DEFAULT_CALL_HOURS } from '@/lib/dataProcessing'
 import { DEV_MODE, generateMockRecords } from '@/lib/mockData'
 
 const MA_DAYS_KEY = 'myrvu-ma-days'
@@ -24,6 +24,21 @@ function loadMetric(): DashboardMetric {
   } catch {
     return 'rvu'
   }
+}
+
+const CALL_HOURS_KEY = 'myrvu-call-hours'
+
+const isHour = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 23
+
+function loadCallHours(): CallHours {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CALL_HOURS_KEY) || 'null')
+    const ok = (w: unknown) => !!w && isHour((w as { start: unknown }).start) && isHour((w as { end: unknown }).end)
+    if (saved && ok(saved.weekend) && ok(saved.weekday)) {
+      return { weekend: { start: saved.weekend.start, end: saved.weekend.end }, weekday: { start: saved.weekday.start, end: saved.weekday.end } }
+    }
+  } catch { /* fall through */ }
+  return DEFAULT_CALL_HOURS
 }
 
 const DAY_MS = 86_400_000
@@ -115,6 +130,8 @@ interface DataState {
   maDays: MaDays
   /** Whether dashboard charts show RVUs or case counts. */
   dashboardMetric: DashboardMetric
+  /** Call schedule used by the Shift filter (Settings). */
+  callHours: CallHours
   suggestedGoals: SuggestedGoals | null
   filters: DateTimeFilters
   availableModalities: string[]
@@ -123,6 +140,7 @@ interface DataState {
   setGoalRvuPerDay: (goal: number) => void
   setMaDays: (days: MaDays) => void
   setDashboardMetric: (metric: DashboardMetric) => void
+  setCallHours: (hours: CallHours) => void
   setFilters: (filters: Partial<DateTimeFilters>) => void
   clearFilters: () => void
   setFalseDuplicates: (duplicates: FalseDuplicate[]) => void
@@ -184,6 +202,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   goalRvuPerDay: 15,
   maDays: loadMaDays(),
   dashboardMetric: loadMetric(),
+  callHours: loadCallHours(),
   suggestedGoals: null,
   filters: defaultFilters,
   availableModalities: [],
@@ -204,6 +223,12 @@ export const useDataStore = create<DataState>((set, get) => ({
   setDashboardMetric: (metric: DashboardMetric) => {
     try { localStorage.setItem(METRIC_KEY, metric) } catch { /* private mode */ }
     set({ dashboardMetric: metric })
+  },
+
+  setCallHours: (hours: CallHours) => {
+    try { localStorage.setItem(CALL_HOURS_KEY, JSON.stringify(hours)) } catch { /* private mode */ }
+    set({ callHours: hours })
+    get().processData()
   },
 
   setFilters: (newFilters: Partial<DateTimeFilters>) => {
@@ -711,10 +736,11 @@ export const useDataStore = create<DataState>((set, get) => ({
       historyRecords = historyRecords.filter(r => filters.bodyParts.includes(r.bodyPart))
     }
 
-    // Shift filter (call = weekends 7am–4pm, weekdays 4pm–11pm)
+    // Shift filter (call hours are set in Settings)
     if (filters.shift !== 'all') {
       const wantCall = filters.shift === 'call'
-      historyRecords = historyRecords.filter(r => isCallShift(r.dictationDatetime) === wantCall)
+      const { callHours } = get()
+      historyRecords = historyRecords.filter(r => isCallShift(r.dictationDatetime, callHours) === wantCall)
     }
 
     let filteredRecords = historyRecords

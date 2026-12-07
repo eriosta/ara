@@ -86,17 +86,58 @@ export type DashboardMetric = 'rvu' | 'cases'
 /** Dashboard shift filter: everything, regular hours only, or call shifts only. */
 export type ShiftFilter = 'all' | 'regular' | 'call'
 
-/** Call hours by dictation time (24h clock, end exclusive). */
-export const CALL_HOURS = {
-  weekend: { start: 7, end: 16 },  // Sat–Sun 7am–4pm
-  weekday: { start: 16, end: 23 }, // Mon–Fri 4pm–11pm
-} as const
+/** One call window in whole hours (0–23, end exclusive). */
+export interface ShiftWindow {
+  start: number
+  end: number
+}
 
-export function isCallShift(d: Date): boolean {
+/** Call hours by dictation time; editable in Settings. */
+export interface CallHours {
+  weekend: ShiftWindow // Sat–Sun
+  weekday: ShiftWindow // Mon–Fri
+}
+
+export const DEFAULT_CALL_HOURS: CallHours = {
+  weekend: { start: 7, end: 16 },  // 7am–4pm
+  weekday: { start: 16, end: 23 }, // 4pm–11pm
+}
+
+const isWeekendDay = (day: number) => day === 0 || day === 6
+
+/**
+ * Whether a dictation time falls in a call shift.
+ * - start === end: no call on those days.
+ * - end before start: the window runs overnight, and its after-midnight hours
+ *   belong to the previous day's schedule (Friday 4pm–2am covers Saturday 1am).
+ */
+export function isCallShift(d: Date, hours: CallHours = DEFAULT_CALL_HOURS): boolean {
   const day = d.getDay()
-  const { start, end } = day === 0 || day === 6 ? CALL_HOURS.weekend : CALL_HOURS.weekday
   const hour = d.getHours()
-  return hour >= start && hour < end
+  const today = isWeekendDay(day) ? hours.weekend : hours.weekday
+  const yesterday = isWeekendDay((day + 6) % 7) ? hours.weekend : hours.weekday
+  if (today.start < today.end) {
+    if (hour >= today.start && hour < today.end) return true
+  } else if (today.start > today.end && hour >= today.start) {
+    return true
+  }
+  return yesterday.start > yesterday.end && hour < yesterday.end
+}
+
+/** 0 → "12am", 16 → "4pm". */
+export function formatHour(h: number): string {
+  return `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`
+}
+
+export function describeWindow(w: ShiftWindow): string {
+  if (w.start === w.end) return 'no call'
+  // Ending exactly at midnight is not "overnight": no hours spill into the next day.
+  return `${formatHour(w.start)}–${formatHour(w.end)}${w.end < w.start && w.end > 0 ? ' (overnight)' : ''}`
+}
+
+/** e.g. "weekends 7am–4pm, weekdays 4pm–11pm" */
+export function describeCallHours(hours: CallHours): string {
+  return `weekends ${describeWindow(hours.weekend)}, weekdays ${describeWindow(hours.weekday)}`
 }
 
 export interface CaseMixData {
