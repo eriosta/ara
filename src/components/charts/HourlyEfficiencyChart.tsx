@@ -7,11 +7,13 @@ import { Clock } from 'lucide-react'
 import InfoTooltip from '../InfoTooltip'
 
 export default function HourlyEfficiencyChart() {
-  const { hourlyData, goalRvuPerDay } = useDataStore()
+  const { hourlyData, goalRvuPerDay, dashboardMetric } = useDataStore()
 
   if (hourlyData.length === 0) return null
 
   const hourlyTarget = goalRvuPerDay / 8
+  // RVU or case view. There is no case goal, so target coloring is RVU-only.
+  const isCases = dashboardMetric === 'cases'
 
   // Filter to reasonable hours (6 AM - 10 PM)
   const filteredData = hourlyData
@@ -39,11 +41,13 @@ export default function HourlyEfficiencyChart() {
         </div>
         <div>
           <h3 className="text-lg font-display font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
-            Hourly Efficiency
-            <InfoTooltip text="Productivity by hour of day. Green bars meet your hourly target. Schedule complex reads during your peak hours." />
+            {isCases ? 'Hourly Volume' : 'Hourly Efficiency'}
+            <InfoTooltip text={isCases
+              ? 'Average number of cases you dictate in each hour of the day, per day worked.'
+              : 'Productivity by hour of day. Green bars meet your hourly target. Schedule complex reads during your peak hours.'} />
           </h3>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            Target: {hourlyTarget.toFixed(1)} RVUs/hour
+            {isCases ? 'Avg cases per hour, per day worked' : `Target: ${hourlyTarget.toFixed(1)} RVUs/hour`}
           </p>
         </div>
       </div>
@@ -72,24 +76,26 @@ export default function HourlyEfficiencyChart() {
               }}
               labelStyle={{ color: 'var(--text-primary)', fontWeight: 600 }}
               itemStyle={{ color: 'var(--text-secondary)', fontSize: '12px' }}
-              formatter={(value: number) => [value.toFixed(2), 'Avg RVUs/hour']}
+              formatter={(value: number) => [value.toFixed(isCases ? 1 : 2), isCases ? 'Avg cases/hour' : 'Avg RVUs/hour']}
               labelFormatter={(label) => `${label}`}
             />
-            <ReferenceLine 
-              y={hourlyTarget} 
-              stroke="var(--danger)" 
-              strokeDasharray="5 5" 
-              strokeWidth={2}
-            />
+            {!isCases && (
+              <ReferenceLine
+                y={hourlyTarget}
+                stroke="var(--danger)"
+                strokeDasharray="5 5"
+                strokeWidth={2}
+              />
+            )}
             <Bar 
-              dataKey="rvu" 
+              dataKey={isCases ? 'cases' : 'rvu'} 
               radius={[4, 4, 0, 0]}
               maxBarSize={24}
             >
               {filteredData.map((entry, index) => (
                 <Cell 
                   key={`cell-${index}`} 
-                  fill={entry.meetsTarget ? '#22c55e' : '#f59e0b'} 
+                  fill={isCases ? '#22c55e' : entry.meetsTarget ? '#22c55e' : '#f59e0b'}
                   fillOpacity={0.85}
                 />
               ))}
@@ -98,6 +104,7 @@ export default function HourlyEfficiencyChart() {
         </ResponsiveContainer>
       </div>
 
+      {!isCases && (
       <div className="mt-4 flex items-center gap-6 text-xs">
         <div className="flex items-center gap-2">
           <div className="w-3 h-3 rounded" style={{ backgroundColor: '#22c55e' }} />
@@ -108,6 +115,7 @@ export default function HourlyEfficiencyChart() {
           <span style={{ color: 'var(--text-muted)' }}>Below Target</span>
         </div>
       </div>
+      )}
     </section>
   )
 }

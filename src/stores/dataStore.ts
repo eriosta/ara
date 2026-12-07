@@ -1,7 +1,7 @@
 
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
-import { processRawData, modalityFromDesc, examFromDesc, bodyPartsFromDesc, RVURecord, ProcessedMetrics, DailyData, HourlyData, CaseMixData, MA_PERIODS, MaDays } from '@/lib/dataProcessing'
+import { processRawData, modalityFromDesc, examFromDesc, bodyPartsFromDesc, RVURecord, ProcessedMetrics, DailyData, HourlyData, CaseMixData, MA_PERIODS, MaDays, DashboardMetric, ShiftFilter, isCallShift } from '@/lib/dataProcessing'
 import { DEV_MODE, generateMockRecords } from '@/lib/mockData'
 
 const MA_DAYS_KEY = 'myrvu-ma-days'
@@ -13,6 +13,16 @@ function loadMaDays(): MaDays {
     return MA_PERIODS.some(p => p.days === saved) ? (saved as MaDays) : DEFAULT_MA_DAYS
   } catch {
     return DEFAULT_MA_DAYS
+  }
+}
+
+const METRIC_KEY = 'myrvu-dashboard-metric'
+
+function loadMetric(): DashboardMetric {
+  try {
+    return localStorage.getItem(METRIC_KEY) === 'cases' ? 'cases' : 'rvu'
+  } catch {
+    return 'rvu'
   }
 }
 
@@ -87,6 +97,7 @@ export interface DateTimeFilters {
   endHour: number | null     // 0-23
   modalities: string[]       // Selected modalities (empty = all)
   bodyParts: string[]        // Selected body parts (empty = all)
+  shift: ShiftFilter         // Call shifts only, regular hours only, or all
 }
 
 interface DataState {
@@ -102,6 +113,8 @@ interface DataState {
   goalRvuPerDay: number
   /** Calendar days in the moving average (chart line + summary card). */
   maDays: MaDays
+  /** Whether dashboard charts show RVUs or case counts. */
+  dashboardMetric: DashboardMetric
   suggestedGoals: SuggestedGoals | null
   filters: DateTimeFilters
   availableModalities: string[]
@@ -109,6 +122,7 @@ interface DataState {
   falseDuplicates: FalseDuplicate[]
   setGoalRvuPerDay: (goal: number) => void
   setMaDays: (days: MaDays) => void
+  setDashboardMetric: (metric: DashboardMetric) => void
   setFilters: (filters: Partial<DateTimeFilters>) => void
   clearFilters: () => void
   setFalseDuplicates: (duplicates: FalseDuplicate[]) => void
@@ -154,6 +168,7 @@ const defaultFilters: DateTimeFilters = {
   endHour: null,
   modalities: [],
   bodyParts: [],
+  shift: 'all',
 }
 
 export const useDataStore = create<DataState>((set, get) => ({
@@ -168,6 +183,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   loading: false,
   goalRvuPerDay: 15,
   maDays: loadMaDays(),
+  dashboardMetric: loadMetric(),
   suggestedGoals: null,
   filters: defaultFilters,
   availableModalities: [],
@@ -183,6 +199,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     try { localStorage.setItem(MA_DAYS_KEY, String(days)) } catch { /* private mode */ }
     set({ maDays: days })
     get().processData()
+  },
+
+  setDashboardMetric: (metric: DashboardMetric) => {
+    try { localStorage.setItem(METRIC_KEY, metric) } catch { /* private mode */ }
+    set({ dashboardMetric: metric })
   },
 
   setFilters: (newFilters: Partial<DateTimeFilters>) => {
@@ -690,6 +711,12 @@ export const useDataStore = create<DataState>((set, get) => ({
       historyRecords = historyRecords.filter(r => filters.bodyParts.includes(r.bodyPart))
     }
 
+    // Shift filter (call = weekends 7am–4pm, weekdays 4pm–11pm)
+    if (filters.shift !== 'all') {
+      const wantCall = filters.shift === 'call'
+      historyRecords = historyRecords.filter(r => isCallShift(r.dictationDatetime) === wantCall)
+    }
+
     let filteredRecords = historyRecords
     if (filters.startDate) {
       const startDate = new Date(filters.startDate)
@@ -728,9 +755,11 @@ export const useDataStore = create<DataState>((set, get) => ({
 
     // Daily data
     const dailyMap = new Map<string, number>()
+    const dailyCases = new Map<string, number>()
     activeRecords.forEach(r => {
       const dateStr = r.dictationDatetime.toDateString()
       dailyMap.set(dateStr, (dailyMap.get(dateStr) || 0) + r.wrvuEstimate)
+      dailyCases.set(dateStr, (dailyCases.get(dateStr) || 0) + 1)
     })
 
     const sortedDates = Array.from(dailyMap.entries())
@@ -739,21 +768,27 @@ export const useDataStore = create<DataState>((set, get) => ({
     // Moving average per day worked over the chosen calendar period, computed on
     // the full history so it is not cut off at the start-date filter. Days off
     // have no entry, so they never drag it down.
-    const historyDaily = new Map<string, number>()
+    const historyDaily = new Map<string, { rvu: number; cases: number }>()
     historyRecords.forEach(r => {
       const dateStr = r.dictationDatetime.toDateString()
-      historyDaily.set(dateStr, (historyDaily.get(dateStr) || 0) + r.wrvuEstimate)
+      const day = historyDaily.get(dateStr) ?? { rvu: 0, cases: 0 }
+      day.rvu += r.wrvuEstimate
+      day.cases += 1
+      historyDaily.set(dateStr, day)
     })
-    const movingAvgByDate = trailingAverages(
-      Array.from(historyDaily.entries()).sort((a, b) => dayIndex(a[0]) - dayIndex(b[0])),
-      get().maDays
-    )
+    const historySorted = Array.from(historyDaily.entries()).sort((a, b) => dayIndex(a[0]) - dayIndex(b[0]))
+    const { maDays } = get()
+    const movingAvgByDate = trailingAverages(historySorted.map(([d, v]) => [d, v.rvu]), maDays)
+    const movingAvgCasesByDate = trailingAverages(historySorted.map(([d, v]) => [d, v.cases]), maDays)
 
     const dailyData: DailyData[] = sortedDates.map(([date, rvu]) => {
+      const cases = dailyCases.get(date) ?? 0
       return {
         date,
         rvu,
         movingAvg: movingAvgByDate.get(date) ?? rvu,
+        cases,
+        movingAvgCases: movingAvgCasesByDate.get(date) ?? cases,
         meetsTarget: rvu >= goalRvuPerDay,
       }
     })
@@ -770,12 +805,15 @@ export const useDataStore = create<DataState>((set, get) => ({
 
     // Best day
     const bestDay = dailyData.reduce((best, curr) => curr.rvu > best.rvu ? curr : best, dailyData[0])
+    const busiestDay = dailyData.reduce((best, curr) => curr.cases > best.cases ? curr : best, dailyData[0])
 
     // Hourly data
     const hourlyMap = new Map<number, number>()
+    const hourlyCases = new Map<number, number>()
     activeRecords.forEach(r => {
       const hour = r.dictationDatetime.getHours()
       hourlyMap.set(hour, (hourlyMap.get(hour) || 0) + r.wrvuEstimate)
+      hourlyCases.set(hour, (hourlyCases.get(hour) || 0) + 1)
     })
 
     const hourlyData: HourlyData[] = Array.from({ length: 24 }, (_, hour) => {
@@ -784,6 +822,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       return {
         hour,
         rvu: rvuPerHourAvg,
+        cases: (hourlyCases.get(hour) || 0) / daysWorked,
         meetsTarget: rvuPerHourAvg >= goalRvuPerDay / 8,
       }
     })
@@ -855,6 +894,9 @@ export const useDataStore = create<DataState>((set, get) => ({
       bestDayDate: bestDay?.date || '',
       bestDayRvu: bestDay?.rvu || 0,
       movingAvg: dailyData[dailyData.length - 1]?.movingAvg || 0,
+      movingAvgCases: dailyData[dailyData.length - 1]?.movingAvgCases || 0,
+      bestCasesDayDate: busiestDay?.date || '',
+      bestCasesDayCount: busiestDay?.cases || 0,
       peakHour,
       peakDow: peakDowName,
       annualProjection: avgRvuDay * 250,

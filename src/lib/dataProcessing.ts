@@ -33,6 +33,10 @@ export interface ProcessedMetrics {
   bestDayRvu: number
   /** Average RVUs per day worked over the chosen period (`maDays`), as of the latest day. */
   movingAvg: number
+  /** Same as movingAvg, in cases per day worked. */
+  movingAvgCases: number
+  bestCasesDayDate: string
+  bestCasesDayCount: number
   peakHour: number
   peakDow: string
   annualProjection: number
@@ -61,13 +65,38 @@ export interface DailyData {
   rvu: number
   /** Average RVUs per day worked over the `maDays` calendar days ending on this day. */
   movingAvg: number
+  cases: number
+  /** Same as movingAvg, in cases per day worked. */
+  movingAvgCases: number
   meetsTarget: boolean
 }
 
 export interface HourlyData {
   hour: number
+  /** Average RVUs dictated in this hour, per day worked. */
   rvu: number
+  /** Average cases dictated in this hour, per day worked. */
+  cases: number
   meetsTarget: boolean
+}
+
+/** What the dashboard charts measure. There is no case goal, so targets apply to RVUs only. */
+export type DashboardMetric = 'rvu' | 'cases'
+
+/** Dashboard shift filter: everything, regular hours only, or call shifts only. */
+export type ShiftFilter = 'all' | 'regular' | 'call'
+
+/** Call hours by dictation time (24h clock, end exclusive). */
+export const CALL_HOURS = {
+  weekend: { start: 7, end: 16 },  // Sat–Sun 7am–4pm
+  weekday: { start: 16, end: 23 }, // Mon–Fri 4pm–11pm
+} as const
+
+export function isCallShift(d: Date): boolean {
+  const day = d.getDay()
+  const { start, end } = day === 0 || day === 6 ? CALL_HOURS.weekend : CALL_HOURS.weekday
+  const hour = d.getHours()
+  return hour >= start && hour < end
 }
 
 export interface CaseMixData {

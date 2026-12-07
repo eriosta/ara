@@ -9,9 +9,15 @@ import { format } from 'date-fns'
 import { MA_PERIODS, maPeriodLabel } from '@/lib/dataProcessing'
 
 export default function DailyTrendChart() {
-  const { dailyData, goalRvuPerDay, metrics, maDays, setMaDays } = useDataStore()
+  const { dailyData, goalRvuPerDay, metrics, maDays, setMaDays, dashboardMetric } = useDataStore()
 
   if (dailyData.length === 0) return null
+
+  // RVU or case view. There is no case goal, so the target line is RVU-only.
+  const isCases = dashboardMetric === 'cases'
+  const valueKey = isCases ? 'cases' : 'rvu'
+  const avgKey = isCases ? 'movingAvgCases' : 'movingAvg'
+  const unit = isCases ? 'cases' : 'RVUs'
 
   const chartData = dailyData.map(d => ({
     ...d,
@@ -38,10 +44,10 @@ export default function DailyTrendChart() {
           <div>
             <h3 className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
               Daily Performance
-              <InfoTooltip text="Track daily output against your goal. The dashed line is your average RVUs per day worked over the period you pick (days off are skipped). Use 1–2 weeks to see how a rotation is going, 3–6 months to see long-term progress." />
+              <InfoTooltip text={`Track your daily ${unit}${isCases ? '' : ' against your goal'}. The dashed line is your average ${unit} per day worked over the period you pick (days off are skipped). Use 1–2 weeks to see how a rotation is going, 3–6 months to see long-term progress.`} />
             </h3>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Target: {goalRvuPerDay} RVUs/day
+              {isCases ? 'Cases read per day worked' : `Target: ${goalRvuPerDay} RVUs/day`}
             </p>
           </div>
         </div>
@@ -69,7 +75,7 @@ export default function DailyTrendChart() {
                     role="radio"
                     aria-checked={active}
                     onClick={() => setMaDays(p.days)}
-                    title={`Average RVUs per day worked over the last ${p.days} days`}
+                    title={`Average ${unit} per day worked over the last ${p.days} days`}
                     className="px-1.5 py-0.5 rounded font-mono whitespace-nowrap transition-colors"
                     style={active
                       ? { backgroundColor: 'rgba(245,158,11,0.15)', color: '#f59e0b' }
@@ -81,10 +87,12 @@ export default function DailyTrendChart() {
               })}
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <div className="w-2.5 h-0.5" style={{ backgroundColor: '#ef4444', opacity: 0.7 }} />
-            <span style={{ color: 'var(--text-muted)' }}>Target</span>
-          </div>
+          {!isCases && (
+            <div className="flex items-center gap-1.5">
+              <div className="w-2.5 h-0.5" style={{ backgroundColor: '#ef4444', opacity: 0.7 }} />
+              <span style={{ color: 'var(--text-muted)' }}>Target</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -120,27 +128,28 @@ export default function DailyTrendChart() {
               }}
               labelStyle={{ color: 'var(--text-primary)', fontWeight: 600, marginBottom: '4px' }}
               itemStyle={{ color: 'var(--text-secondary)', fontSize: '12px' }}
-              formatter={(value: number, name: string) => [
-                value.toFixed(1),
-                name === 'rvu' ? 'Daily RVUs' : `${maPeriodLabel(maDays)} avg`
-              ]}
+              formatter={(value: number, name: string) => name === valueKey
+                ? [isCases ? String(value) : value.toFixed(1), isCases ? 'Cases' : 'Daily RVUs']
+                : [value.toFixed(1), `${maPeriodLabel(maDays)} avg`]}
             />
-            <ReferenceLine 
-              y={goalRvuPerDay} 
-              stroke="#ef4444" 
-              strokeDasharray="5 5" 
-              strokeWidth={1.5}
-              strokeOpacity={0.7}
-            />
+            {!isCases && (
+              <ReferenceLine
+                y={goalRvuPerDay}
+                stroke="#ef4444"
+                strokeDasharray="5 5"
+                strokeWidth={1.5}
+                strokeOpacity={0.7}
+              />
+            )}
             <Area
               type="monotone"
-              dataKey="rvu"
+              dataKey={valueKey}
               fill="url(#rvuGradient)"
               stroke="transparent"
             />
             <Line 
               type="monotone" 
-              dataKey="rvu" 
+              dataKey={valueKey}
               stroke="#22c55e" 
               strokeWidth={2}
               dot={false}
@@ -148,7 +157,7 @@ export default function DailyTrendChart() {
             />
             <Line 
               type="monotone" 
-              dataKey="movingAvg"
+              dataKey={avgKey}
               stroke="#f59e0b" 
               strokeWidth={1.5}
               strokeDasharray="4 4"
@@ -162,12 +171,12 @@ export default function DailyTrendChart() {
       {metrics && (
         <div className="mt-4 flex items-center gap-2 text-xs">
           <Calendar className="w-3.5 h-3.5" style={{ color: 'var(--warning)' }} />
-          <span style={{ color: 'var(--text-muted)' }}>Best Day:</span>
+          <span style={{ color: 'var(--text-muted)' }}>{isCases ? 'Busiest Day:' : 'Best Day:'}</span>
           <span style={{ color: 'var(--text-primary)' }}>
-            {format(new Date(metrics.bestDayDate), 'MMM d, yyyy')}
+            {format(new Date(isCases ? metrics.bestCasesDayDate : metrics.bestDayDate), 'MMM d, yyyy')}
           </span>
           <span style={{ color: 'var(--accent-primary)' }}>
-            {metrics.bestDayRvu.toFixed(1)} RVUs
+            {isCases ? `${metrics.bestCasesDayCount} cases` : `${metrics.bestDayRvu.toFixed(1)} RVUs`}
           </span>
         </div>
       )}

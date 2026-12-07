@@ -3,6 +3,9 @@ import { useAuthStore } from '@/stores/authStore'
 import { useDataStore } from '@/stores/dataStore'
 import { Target, Filter, Calendar, Clock, ChevronDown, X, User, HelpCircle, LogOut } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { ShiftFilter } from '@/lib/dataProcessing'
+
+const SHIFT_OPTIONS: [ShiftFilter, string][] = [['all', 'All'], ['regular', 'Regular'], ['call', 'Call']]
 
 interface DashboardToolbarProps {
   onStartTour?: () => void
@@ -15,6 +18,7 @@ export default function DashboardToolbar({ onStartTour }: DashboardToolbarProps)
     filters, setFilters, clearFilters,
     availableModalities, availableBodyParts,
     filteredRecords, records,
+    dashboardMetric, setDashboardMetric,
   } = useDataStore()
 
   const [goalOpen, setGoalOpen] = useState(false)
@@ -27,7 +31,8 @@ export default function DashboardToolbar({ onStartTour }: DashboardToolbarProps)
   const hasActiveFilters =
     filters.startDate || filters.endDate ||
     filters.startHour !== null || filters.endHour !== null ||
-    filters.modalities.length > 0 || filters.bodyParts.length > 0
+    filters.modalities.length > 0 || filters.bodyParts.length > 0 ||
+    filters.shift !== 'all'
 
   const toggleModality = (m: string) => {
     const cur = filters.modalities
@@ -70,6 +75,9 @@ export default function DashboardToolbar({ onStartTour }: DashboardToolbarProps)
       onRemove: () => setFilters({ startHour: null, endHour: null }),
     })
   }
+  if (filters.shift !== 'all') {
+    chips.push({ label: filters.shift === 'call' ? 'Call shifts' : 'Regular hours', onRemove: () => setFilters({ shift: 'all' }) })
+  }
   filters.modalities.forEach(m => chips.push({ label: m, onRemove: () => setFilters({ modalities: filters.modalities.filter(x => x !== m) }) }))
   filters.bodyParts.forEach(bp => chips.push({ label: bp, onRemove: () => setFilters({ bodyParts: filters.bodyParts.filter(x => x !== bp) }) }))
 
@@ -83,6 +91,35 @@ export default function DashboardToolbar({ onStartTour }: DashboardToolbarProps)
         className="flex items-center gap-2 flex-wrap px-4 lg:px-6 py-2"
         style={{ borderBottom: '1px solid var(--border-color)' }}
       >
+        {/* RVU / case switch for the dashboard charts */}
+        <div
+          className="flex items-center rounded-lg p-0.5 text-xs font-medium"
+          style={{ border: '1px solid var(--border-color)' }}
+          role="radiogroup"
+          aria-label="Show dashboard in RVUs or cases"
+        >
+          {([['rvu', 'RVUs'], ['cases', 'Cases']] as const).map(([value, label]) => {
+            const active = dashboardMetric === value
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setDashboardMetric(value)}
+                className="px-2.5 py-1 rounded-md transition-colors"
+                style={active
+                  ? { backgroundColor: 'rgba(16,185,129,0.15)', color: 'var(--accent-primary)' }
+                  : { color: 'var(--text-muted)' }}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="w-px h-5" style={{ backgroundColor: 'var(--border-color)' }} />
+
         {/* Goal trigger */}
         <button
           onClick={() => { setGoalOpen(!goalOpen); if (!goalOpen) setFiltersOpen(false) }}
@@ -281,6 +318,41 @@ export default function DashboardToolbar({ onStartTour }: DashboardToolbarProps)
                   style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}
                 />
               </div>
+            </div>
+
+            {/* Shift: call vs regular hours */}
+            <div>
+              <label className="text-xs flex items-center gap-1.5 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                <Clock className="w-3 h-3" /> Shift
+              </label>
+              <div
+                className="flex items-center rounded-lg p-0.5 text-xs w-fit"
+                style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}
+                role="radiogroup"
+                aria-label="Shift"
+              >
+                {SHIFT_OPTIONS.map(([value, label]) => {
+                  const active = filters.shift === value
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setFilters({ shift: value })}
+                      className="px-2.5 py-1 rounded-md transition-colors"
+                      style={active
+                        ? { backgroundColor: 'rgba(16,185,129,0.15)', color: 'var(--accent-primary)' }
+                        : { color: 'var(--text-muted)' }}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-[10px] mt-1" style={{ color: 'var(--text-muted)' }}>
+                Call: weekends 7am–4pm, weekdays 4pm–11pm
+              </p>
             </div>
 
             {/* Time Range */}
