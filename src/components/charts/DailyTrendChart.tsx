@@ -6,16 +6,10 @@ import {
 import { TrendingUp, Calendar } from 'lucide-react'
 import InfoTooltip from '../InfoTooltip'
 import { format } from 'date-fns'
-import { MA_WINDOWS } from '@/lib/dataProcessing'
-
-const WINDOW_HINTS: Record<number, string> = {
-  5: '≈ 1 week',
-  10: '≈ 2 weeks',
-  20: '≈ one 4-week rotation',
-}
+import { MA_PERIODS, maPeriodLabel } from '@/lib/dataProcessing'
 
 export default function DailyTrendChart() {
-  const { dailyData, goalRvuPerDay, metrics, maWindow, setMaWindow } = useDataStore()
+  const { dailyData, goalRvuPerDay, metrics, maDays, setMaDays } = useDataStore()
 
   if (dailyData.length === 0) return null
 
@@ -44,7 +38,7 @@ export default function DailyTrendChart() {
           <div>
             <h3 className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
               Daily Performance
-              <InfoTooltip text="Track daily output against your goal. The dashed line averages your most recent days worked (days off are skipped). Pick 5 for how this week is going, 10 for a steady trend, or 20 to compare rotations." />
+              <InfoTooltip text="Track daily output against your goal. The dashed line is your average RVUs per day worked over the period you pick (days off are skipped). Use 1–2 weeks to see how a rotation is going, 3–6 months to see long-term progress." />
             </h3>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
               Target: {goalRvuPerDay} RVUs/day
@@ -59,34 +53,33 @@ export default function DailyTrendChart() {
           {/* Moving-average legend doubles as the window picker */}
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-0.5" style={{ backgroundColor: '#f59e0b' }} />
-            <span style={{ color: 'var(--text-muted)' }}>Avg of last</span>
+            <span style={{ color: 'var(--text-muted)' }}>Avg over last</span>
             <div
               className="flex items-center rounded-md p-0.5"
               style={{ border: '1px solid var(--border-color)' }}
               role="radiogroup"
-              aria-label="Moving average window, in days worked"
+              aria-label="Moving average period"
             >
-              {MA_WINDOWS.map(w => {
-                const active = w === maWindow
+              {MA_PERIODS.map(p => {
+                const active = p.days === maDays
                 return (
                   <button
-                    key={w}
+                    key={p.days}
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => setMaWindow(w)}
-                    title={`Last ${w} days worked (${WINDOW_HINTS[w]})`}
-                    className="px-1.5 py-0.5 rounded font-mono transition-colors"
+                    onClick={() => setMaDays(p.days)}
+                    title={`Average RVUs per day worked over the last ${p.days} days`}
+                    className="px-1.5 py-0.5 rounded font-mono whitespace-nowrap transition-colors"
                     style={active
                       ? { backgroundColor: 'rgba(245,158,11,0.15)', color: '#f59e0b' }
                       : { color: 'var(--text-muted)' }}
                   >
-                    {w}
+                    {p.label}
                   </button>
                 )
               })}
             </div>
-            <span style={{ color: 'var(--text-muted)' }}>workdays</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-0.5" style={{ backgroundColor: '#ef4444', opacity: 0.7 }} />
@@ -129,7 +122,7 @@ export default function DailyTrendChart() {
               itemStyle={{ color: 'var(--text-secondary)', fontSize: '12px' }}
               formatter={(value: number, name: string) => [
                 value.toFixed(1),
-                name === 'rvu' ? 'Daily RVUs' : `${maWindow}-workday avg`
+                name === 'rvu' ? 'Daily RVUs' : `${maPeriodLabel(maDays)} avg`
               ]}
             />
             <ReferenceLine 

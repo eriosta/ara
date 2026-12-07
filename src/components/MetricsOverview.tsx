@@ -1,4 +1,5 @@
 import { useDataStore } from '@/stores/dataStore'
+import { maPeriodLabel } from '@/lib/dataProcessing'
 import {
   TrendingUp, TrendingDown, Clock, Activity,
   Zap, Calendar
@@ -6,7 +7,7 @@ import {
 import InfoTooltip from './InfoTooltip'
 
 export default function MetricsOverview() {
-  const { metrics, goalRvuPerDay, maWindow } = useDataStore()
+  const { metrics, goalRvuPerDay, maDays } = useDataStore()
 
   if (!metrics) return null
 
@@ -42,7 +43,7 @@ export default function MetricsOverview() {
       value: metrics.avgCasesDay.toFixed(1),
       subtitle: 'Average volume',
       icon: Calendar,
-      secondary: `${maWindow}-workday avg: ${metrics.movingAvg.toFixed(1)} RVUs`,
+      secondary: `${maPeriodLabel(maDays)} avg: ${metrics.movingAvg.toFixed(1)} RVUs/day`,
       tooltip: 'Volume of studies read daily. Combined with RVUs/Case, shows whether productivity is volume-driven or complexity-driven.',
     },
     {

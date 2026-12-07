@@ -1,19 +1,43 @@
 
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
-import { processRawData, modalityFromDesc, examFromDesc, bodyPartsFromDesc, RVURecord, ProcessedMetrics, DailyData, HourlyData, CaseMixData, MA_WINDOWS, MaWindow } from '@/lib/dataProcessing'
+import { processRawData, modalityFromDesc, examFromDesc, bodyPartsFromDesc, RVURecord, ProcessedMetrics, DailyData, HourlyData, CaseMixData, MA_PERIODS, MaDays } from '@/lib/dataProcessing'
 import { DEV_MODE, generateMockRecords } from '@/lib/mockData'
 
-const MA_WINDOW_KEY = 'myrvu-ma-window'
-const DEFAULT_MA_WINDOW: MaWindow = 10
+const MA_DAYS_KEY = 'myrvu-ma-days'
+const DEFAULT_MA_DAYS: MaDays = 14
 
-function loadMaWindow(): MaWindow {
+function loadMaDays(): MaDays {
   try {
-    const saved = Number(localStorage.getItem(MA_WINDOW_KEY))
-    return (MA_WINDOWS as readonly number[]).includes(saved) ? (saved as MaWindow) : DEFAULT_MA_WINDOW
+    const saved = Number(localStorage.getItem(MA_DAYS_KEY))
+    return MA_PERIODS.some(p => p.days === saved) ? (saved as MaDays) : DEFAULT_MA_DAYS
   } catch {
-    return DEFAULT_MA_WINDOW
+    return DEFAULT_MA_DAYS
   }
+}
+
+const DAY_MS = 86_400_000
+// Whole-day index of a local date string (rounding absorbs DST shifts).
+const dayIndex = (dateStr: string) => Math.round(new Date(dateStr).getTime() / DAY_MS)
+
+/**
+ * Average RVUs per day worked over the `days` calendar days ending on each day
+ * worked. `daily` is [toDateString(), rvu] sorted ascending.
+ */
+function trailingAverages(daily: [string, number][], days: number): Map<string, number> {
+  const out = new Map<string, number>()
+  const idx = daily.map(([d]) => dayIndex(d))
+  let lo = 0
+  let sum = 0
+  for (let hi = 0; hi < daily.length; hi++) {
+    sum += daily[hi][1]
+    while (idx[lo] <= idx[hi] - days) {
+      sum -= daily[lo][1]
+      lo++
+    }
+    out.set(daily[hi][0], sum / (hi - lo + 1))
+  }
+  return out
 }
 
 // Supabase returns max 1000 rows per query by default.
@@ -76,15 +100,15 @@ interface DataState {
   heatmapData: { dow: string; hour: number; rvu: number }[]
   loading: boolean
   goalRvuPerDay: number
-  /** Days worked in the moving average (chart line + summary card). */
-  maWindow: MaWindow
+  /** Calendar days in the moving average (chart line + summary card). */
+  maDays: MaDays
   suggestedGoals: SuggestedGoals | null
   filters: DateTimeFilters
   availableModalities: string[]
   availableBodyParts: string[]
   falseDuplicates: FalseDuplicate[]
   setGoalRvuPerDay: (goal: number) => void
-  setMaWindow: (size: MaWindow) => void
+  setMaDays: (days: MaDays) => void
   setFilters: (filters: Partial<DateTimeFilters>) => void
   clearFilters: () => void
   setFalseDuplicates: (duplicates: FalseDuplicate[]) => void
@@ -143,7 +167,7 @@ export const useDataStore = create<DataState>((set, get) => ({
   heatmapData: [],
   loading: false,
   goalRvuPerDay: 15,
-  maWindow: loadMaWindow(),
+  maDays: loadMaDays(),
   suggestedGoals: null,
   filters: defaultFilters,
   availableModalities: [],
@@ -155,9 +179,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     get().processData()
   },
 
-  setMaWindow: (size: MaWindow) => {
-    try { localStorage.setItem(MA_WINDOW_KEY, String(size)) } catch { /* private mode */ }
-    set({ maWindow: size })
+  setMaDays: (days: MaDays) => {
+    try { localStorage.setItem(MA_DAYS_KEY, String(days)) } catch { /* private mode */ }
+    set({ maDays: days })
     get().processData()
   },
 
@@ -637,37 +661,40 @@ export const useDataStore = create<DataState>((set, get) => ({
     const allBodyParts = [...new Set(records.map(r => r.bodyPart).filter(Boolean))].sort()
     set({ availableModalities: allModalities, availableBodyParts: allBodyParts })
 
-    // Apply filters
-    let filteredRecords = [...records]
-    
-    // Date range filter
-    if (filters.startDate) {
-      const startDate = new Date(filters.startDate)
-      startDate.setHours(0, 0, 0, 0)
-      filteredRecords = filteredRecords.filter(r => r.dictationDatetime >= startDate)
-    }
+    // Apply filters. The start date goes last so `historyRecords` keeps everything
+    // before it: the moving average looks back past the start date, so a 6-month
+    // average viewed over one month still averages 6 months.
+    let historyRecords = [...records]
+
     if (filters.endDate) {
       const endDate = new Date(filters.endDate)
       endDate.setHours(23, 59, 59, 999)
-      filteredRecords = filteredRecords.filter(r => r.dictationDatetime <= endDate)
+      historyRecords = historyRecords.filter(r => r.dictationDatetime <= endDate)
     }
-    
+
     // Time range filter
     if (filters.startHour !== null) {
-      filteredRecords = filteredRecords.filter(r => r.dictationDatetime.getHours() >= filters.startHour!)
+      historyRecords = historyRecords.filter(r => r.dictationDatetime.getHours() >= filters.startHour!)
     }
     if (filters.endHour !== null) {
-      filteredRecords = filteredRecords.filter(r => r.dictationDatetime.getHours() <= filters.endHour!)
+      historyRecords = historyRecords.filter(r => r.dictationDatetime.getHours() <= filters.endHour!)
     }
 
     // Modality filter
     if (filters.modalities.length > 0) {
-      filteredRecords = filteredRecords.filter(r => filters.modalities.includes(r.modality))
+      historyRecords = historyRecords.filter(r => filters.modalities.includes(r.modality))
     }
 
     // Body part filter
     if (filters.bodyParts.length > 0) {
-      filteredRecords = filteredRecords.filter(r => filters.bodyParts.includes(r.bodyPart))
+      historyRecords = historyRecords.filter(r => filters.bodyParts.includes(r.bodyPart))
+    }
+
+    let filteredRecords = historyRecords
+    if (filters.startDate) {
+      const startDate = new Date(filters.startDate)
+      startDate.setHours(0, 0, 0, 0)
+      filteredRecords = filteredRecords.filter(r => r.dictationDatetime >= startDate)
     }
 
     // Store filtered records
@@ -709,15 +736,24 @@ export const useDataStore = create<DataState>((set, get) => ({
     const sortedDates = Array.from(dailyMap.entries())
       .sort((a, b) => new Date(a[0]).getTime() - new Date(b[0]).getTime())
 
-    // Moving average over days worked (days off have no entry, so they don't drag it down)
-    const { maWindow } = get()
-    const dailyData: DailyData[] = sortedDates.map(([date, rvu], i) => {
-      const recent = sortedDates.slice(Math.max(0, i - maWindow + 1), i + 1)
-      const movingAvg = recent.reduce((sum, [, r]) => sum + r, 0) / recent.length
+    // Moving average per day worked over the chosen calendar period, computed on
+    // the full history so it is not cut off at the start-date filter. Days off
+    // have no entry, so they never drag it down.
+    const historyDaily = new Map<string, number>()
+    historyRecords.forEach(r => {
+      const dateStr = r.dictationDatetime.toDateString()
+      historyDaily.set(dateStr, (historyDaily.get(dateStr) || 0) + r.wrvuEstimate)
+    })
+    const movingAvgByDate = trailingAverages(
+      Array.from(historyDaily.entries()).sort((a, b) => dayIndex(a[0]) - dayIndex(b[0])),
+      get().maDays
+    )
+
+    const dailyData: DailyData[] = sortedDates.map(([date, rvu]) => {
       return {
         date,
         rvu,
-        movingAvg,
+        movingAvg: movingAvgByDate.get(date) ?? rvu,
         meetsTarget: rvu >= goalRvuPerDay,
       }
     })

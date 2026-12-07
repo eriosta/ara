@@ -41,7 +41,7 @@ export const DASHBOARD_STEPS: Step[] = [
   {
     target: '[data-tour="chart-daily"]',
     title: 'Daily Trend',
-    content: 'Track your daily RVU output over time. The dashed line averages your last 5, 10 or 20 days worked; pick one in the chart header. The red line shows your goal.',
+    content: 'Track your daily RVU output over time. The dashed line is your average per day worked over the last 1 week to 6 months; pick the period in the chart header. The red line shows your goal.',
     placement: 'top',
   },
   {

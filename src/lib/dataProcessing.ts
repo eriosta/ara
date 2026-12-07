@@ -31,21 +31,35 @@ export interface ProcessedMetrics {
   targetHitRate: number
   bestDayDate: string
   bestDayRvu: number
-  /** Moving average of RVUs over the last `maWindow` days worked, as of the latest day. */
+  /** Average RVUs per day worked over the chosen period (`maDays`), as of the latest day. */
   movingAvg: number
   peakHour: number
   peakDow: string
   annualProjection: number
 }
 
-/** Moving-average window choices, in days worked: ≈ 1 week, 2 weeks, one 4-week rotation. */
-export const MA_WINDOWS = [5, 10, 20] as const
-export type MaWindow = (typeof MA_WINDOWS)[number]
+/**
+ * Moving-average periods, in calendar days. The average is over the days
+ * worked inside the period, so days off never pull it down. Short periods show
+ * how a rotation is going; 3–6 months show long-term progress.
+ */
+export const MA_PERIODS = [
+  { days: 7, label: '1 wk' },
+  { days: 14, label: '2 wk' },
+  { days: 30, label: '1 mo' },
+  { days: 90, label: '3 mo' },
+  { days: 180, label: '6 mo' },
+] as const
+export type MaDays = (typeof MA_PERIODS)[number]['days']
+
+export function maPeriodLabel(days: MaDays): string {
+  return MA_PERIODS.find(p => p.days === days)?.label ?? `${days} d`
+}
 
 export interface DailyData {
   date: string
   rvu: number
-  /** Average RVUs over this day and the preceding days worked (up to the window). */
+  /** Average RVUs per day worked over the `maDays` calendar days ending on this day. */
   movingAvg: number
   meetsTarget: boolean
 }
